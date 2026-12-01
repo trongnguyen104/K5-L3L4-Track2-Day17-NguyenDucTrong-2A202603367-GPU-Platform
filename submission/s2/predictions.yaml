@@ -1,0 +1,21 @@
+
+# Section 2 - predictions before measurement
+n_workers: 8
+
+w1_route_cost:
+  threads: 1.0
+  processes: 4.0
+  async: 1.0
+  why: "W1 is pure Python CPU-bound work and holds the GIL, so threads and async cannot use multiple CPU cores effectively; processes can run tasks in parallel."
+
+w2_checksum:
+  threads: 4.0
+  processes: 4.0
+  async: 1.0
+  why: "SHA-256 processes large data in C and releases the GIL, allowing threads to overlap CPU work; processes also parallelize, while async does not accelerate synchronous CPU work."
+
+w3_remote_call:
+  threads: 7.0
+  processes: 6.0
+  async: 8.0
+  why: "W3 is I/O-bound and spends most of its time waiting for network responses, so concurrent threads, processes and especially async can overlap waiting time."
