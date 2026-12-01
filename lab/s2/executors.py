@@ -1,15 +1,6 @@
-"""Section 2 · ways to run N tasks.  YOU EDIT THIS FILE.
 
-Every runner takes the same arguments and returns the list of results in task order:
-    run_xxx(fn, tasks, n) -> list
-where `tasks` is a list of tuples of ints and `fn(*task)` does one unit of work.
+"""Section 2: ways to run N tasks."""
 
-Status:
-    run_sequential   given
-    run_threads      given
-    run_processes    given, but it does NOT work yet on Windows/macOS (or with spawn). Find out why.
-    run_async        TODO (IO work only: use the async variant of W3)
-"""
 from __future__ import annotations
 
 import asyncio
@@ -27,12 +18,26 @@ def run_threads(fn, tasks, n):
 
 def run_processes(fn, tasks, n):
     with ProcessPoolExecutor(max_workers=n) as ex:
-        return list(ex.map(lambda t: fn(*t), tasks))
+        futures = [ex.submit(fn, *t) for t in tasks]
+        return [future.result() for future in futures]
 
 
 async def run_async(afn, tasks, n):
-    """Run `afn(*task)` coroutines with at most n in flight. Return results in task order."""
-    raise NotImplementedError("TODO: section 2, stage 4")
+    """Run at most n coroutines concurrently and preserve task order."""
+    if n < 1:
+        raise ValueError("n must be a positive integer")
+
+    semaphore = asyncio.Semaphore(n)
+
+    async def run_one(task):
+        async with semaphore:
+            return await afn(*task)
+
+    return await asyncio.gather(*(run_one(task) for task in tasks))
 
 
-RUNNERS = {"sequential": run_sequential, "threads": run_threads, "processes": run_processes}
+RUNNERS = {
+    "sequential": run_sequential,
+    "threads": run_threads,
+    "processes": run_processes,
+}

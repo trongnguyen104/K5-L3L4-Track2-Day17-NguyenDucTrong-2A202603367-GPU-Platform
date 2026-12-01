@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hvac-inference-control
+  labels:
+    app: hvac-inference-control
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hvac-inference-control
+  template:
+    metadata:
+      labels:
+        app: hvac-inference-control
+    spec:
+      containers:
+        - name: hvac-inference-control
+          # Replace with the image containing the XGBoost + DQN inference service.
+          image: your-registry/hvac-inference-control:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          # Implement /ready so it returns success only after both models are loaded.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3

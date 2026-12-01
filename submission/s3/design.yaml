@@ -1,0 +1,49 @@
+# Section 3 · machine-readable half of your design. The checker recomputes every number here.
+# Your DESIGN file (Markdown, PDF, slides, a drawn diagram — your choice) explains WHY.
+app:
+  name: "HVAC XGBoost DQN Controller"            # e.g. "Invoice OCR for 300 shops"
+  one_line: "Hệ thống dự đoán nhiệt độ trong phòng bằng XGBoost và lựa chọn hành động điều khiển HVAC bằng DQN."        # who uses it, for what
+load:
+  peak_rps: 0.0666667         # λ at peak (requests/s) — an assumption: say where it comes from
+  peak_to_avg: 2      # how spiky
+  slo_p95_ms: 5000
+  assumption_why: "Thiết kế giả định 10 phòng, mỗi phòng gửi một bản cập nhật trạng thái sau mỗi 300 giây. Peak-to-average ratio là 2."
+tiers:                # one entry per tier; add as many as your architecture has
+  - name: "telemetry-ingestion"
+    kind: "Deployment"          # Deployment | InferenceService | Job | JobSet | serverless | managed
+    bound: "io"         # gpu | cpu | io
+    load_share: 1.0   # fraction of peak_rps that reaches this tier
+    per_replica_rps: 5.0  # X: what ONE replica sustains (measure it, or derive from section 1)
+    target_util: 0.7    # ρ: how hot you run replicas
+    replicas_peak: 1    # must equal ceil(peak_rps * load_share / (X * ρ))
+    replicas_min: 1
+    latency_s: 0.05        # W: time one request spends in this tier
+    in_flight: 0.00333        # L = λ W  (λ = peak_rps * load_share)
+    cold_start_s: 0
+    scale_signal: "Queue depth và request rate"    # cpu | queue_depth | concurrency | schedule | none
+    gpu: {type: none, per_replica: 0, sharing: none}   # sharing: dedicated | time-slicing | mps | mig | none
+  - name: "hvac-inference-control"
+    kind: "Deployment"          # Deployment | InferenceService | Job | JobSet | serverless | managed
+    bound: "cpu"         # gpu | cpu | io
+    load_share: 1.0   # fraction of peak_rps that reaches this tier
+    per_replica_rps: 0.5  # X: what ONE replica sustains (measure it, or derive from section 1)
+    target_util: 0.7    # ρ: how hot you run replicas
+    replicas_peak: 1    # must equal ceil(peak_rps * load_share / (X * ρ))
+    replicas_min: 1
+    latency_s: 0.5        # W: time one request spends in this tier
+    in_flight: 0.03333        # L = λ W  (λ = peak_rps * load_share)
+    cold_start_s: 0
+    scale_signal: "Queue depth và request rate"    # cpu | queue_depth | concurrency | schedule | none
+    gpu: {type: none, per_replica: 0, sharing: none}   # sharing: dedicated | time-slicing | mps | mig | none
+evidence:             # copy from YOUR results files; the checker compares
+  from_s1: {X_gpu_img_s: 1742.9565609000504, T_cold_s: 0.20536360300002343}
+  from_s2: {queue_policy_p95_wait_s: 4, cpu_policy_p95_wait_s: 122}
+cost:
+  gpu_hour_usd: 0
+  gpu_hours_per_day_min: 0
+  gpu_hours_per_day_peak: 0
+  usd_per_1k_requests: 0
+failure_modes:        # at least 3, specific to YOUR app
+  - {what: "Sensor gửi dữ liệu nhiệt độ hoặc độ ẩm không hợp lệ.", detect: "Theo dõi tỷ lệ dữ liệu không hợp lệ và thời gian kể từ lần cập nhật sensor cuối.", respond: "Loại bỏ dữ liệu lỗi, không gửi hành động điều khiển dựa trên dữ liệu không đáng tin cậy và chuyển sang chế độ điều khiển an toàn."}
+  - {what: "XGBoost dự đoán nhiệt độ sai lệch so với thực tế.", detect: "Theo dõi MAE giữa nhiệt độ dự đoán và nhiệt độ đo được.", respond: "Cảnh báo drift, kiểm tra dữ liệu đầu vào và chuyển sang chính sách điều khiển dự phòng."}
+  - {what: "DQN tạo ra hành động điều khiển không hợp lệ hoặc thay đổi liên tục.", detect: "Theo dõi tỷ lệ hành động không hợp lệ và tần suất thay đổi trạng thái HVAC.", respond: "Giới hạn tập hành động, áp dụng cơ chế kiểm tra an toàn và sử dụng chính sách điều khiển dự phòng."}
