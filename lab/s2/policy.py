@@ -58,7 +58,52 @@ def policy_queue(obs: Obs, mem: dict) -> int:
       * a burst that lasts less than one cold start
       * scaling down too eagerly, then paying the cold start again
     """
-    raise NotImplementedError("TODO: section 2, stage 6")
+    # raise NotImplementedError("TODO: section 2, stage 6")
+    """Scale workers based on queued work and estimated service capacity."""
 
+    current = obs.ready + obs.starting
+
+    # Workers already starting will become available after cold start.
+    effective_workers = max(
+        MIN_WORKERS,
+        obs.ready + obs.starting * 0.8
+    )
+
+    # Estimate the number of workers needed to clear the queue
+    # within one decision interval.
+    service_per_worker = max(
+        1.0,
+        obs.capacity * DECIDE_EVERY
+    )
+
+    queue_workers = math.ceil(
+        obs.waiting / service_per_worker
+    )
+
+    desired = max(MIN_WORKERS, queue_workers)
+
+    # Keep enough capacity for current arrivals and queued work.
+    if obs.waiting > 0:
+        desired = max(desired, math.ceil(effective_workers))
+
+    # Add a small buffer when the queue is growing.
+    previous_waiting = mem.get("previous_waiting", 0)
+    if obs.waiting > previous_waiting:
+        desired += 1
+
+    mem["previous_waiting"] = obs.waiting
+
+    # Avoid scaling down too quickly.
+    history = mem.setdefault("low_queue_since", None)
+
+    if obs.waiting == 0:
+        if history is None:
+            mem["low_queue_since"] = obs.t
+        elif obs.t - history < 20:
+            desired = max(desired, current)
+    else:
+        mem["low_queue_since"] = None
+
+    return max(MIN_WORKERS, min(MAX_WORKERS, desired))
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}
